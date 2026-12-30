@@ -1,4 +1,4 @@
-import { Award, CheckCircle2, Circle, Sliders, Sparkles, Trash2, Wrench } from 'lucide-react';
+import { Award, CheckCircle2, Circle, Sliders, Sparkles, Trash2, Wrench, X } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { UPGRADE_DEFS } from '../sim/presets';
 import type { PressTier } from '../sim/types';
@@ -14,8 +14,12 @@ function rangeStyle(value: number, min: number, max: number): CSSProperties {
 
 export function RightInspector() {
   const hud = useFoundryStore((s) => s.hud);
+  const hudMode = useFoundryStore((s) => s.hudMode);
   const rightTab = useFoundryStore((s) => s.rightTab);
   const setRightTab = useFoundryStore((s) => s.setRightTab);
+  const rightDrawerOpen = useFoundryStore((s) => s.rightDrawerOpen);
+  const setRightDrawerOpen = useFoundryStore((s) => s.setRightDrawerOpen);
+  const openRightTab = useFoundryStore((s) => s.openRightTab);
   const tuneNode = useFoundryStore((s) => s.tuneNode);
   const removeNode = useFoundryStore((s) => s.removeNode);
   const windAll = useFoundryStore((s) => s.windAll);
@@ -27,8 +31,83 @@ export function RightInspector() {
   const selected = hud.selectedNode;
   const completedCount = hud.milestones.filter((m) => m.completed).length;
 
+  const hasAffordableUpgrade = UPGRADE_DEFS.some((u) => {
+    const nextTier = u.tiers[hud.upgrades[u.key]];
+    return nextTier
+      ? hud.momentum >= nextTier.costMomentum && hud.blanks >= nextTier.costBlanks
+      : false;
+  });
+
+  // Minimal mode hides the right sidebar and launcher completely
+  if (hudMode === 'minimal') {
+    return null;
+  }
+
+  // Compact mode keeps the right drawer closed by default and surfaces a slim launcher pill
+  if (hudMode === 'compact' && !rightDrawerOpen) {
+    return (
+      <aside className="right-launcher-wrap" aria-label="Inspector, upgrades, and goals launcher">
+        <div className="right-launcher">
+          <button
+            type="button"
+            className="launcher-btn"
+            onClick={() => openRightTab('inspector')}
+            title={selected ? `Inspect ${selected.label}` : 'Open Component Inspector'}
+          >
+            <Sliders size={14} aria-hidden="true" />
+            <span>Inspect</span>
+          </button>
+
+          <button
+            type="button"
+            className={`launcher-btn ${hasAffordableUpgrade ? 'has-badge' : ''}`}
+            onClick={() => openRightTab('upgrades')}
+            title="Open Foundry Upgrades"
+          >
+            <Wrench size={14} aria-hidden="true" />
+            <span>Upgrades</span>
+            {hasAffordableUpgrade && <span className="ready-dot" aria-label="Upgrade available" />}
+          </button>
+
+          <button
+            type="button"
+            className="launcher-btn"
+            onClick={() => openRightTab('contracts')}
+            title="Open Horological Milestones"
+          >
+            <Award size={14} aria-hidden="true" />
+            <span>
+              {completedCount}/{hud.milestones.length}
+            </span>
+          </button>
+        </div>
+
+        {selected && (
+          <button
+            type="button"
+            className="selected-node-chip"
+            onClick={() => openRightTab('inspector')}
+            title="Click to tune selected component"
+          >
+            <span className="selected-chip-label">{selected.label}</span>
+            <span className="selected-chip-meta">
+              {selected.kind === 'escapement'
+                ? `${selected.naturalHz.toFixed(2)} Hz`
+                : selected.kind === 'mainspring'
+                  ? `${Math.round(selected.winding * 100)}%`
+                  : `${((Math.abs(selected.omega) * 60) / (Math.PI * 2)).toFixed(0)} RPM`}
+            </span>
+          </button>
+        )}
+      </aside>
+    );
+  }
+
   return (
-    <aside className="right-panel" aria-label="Horology inspector, upgrades, and milestones">
+    <aside
+      className={`right-panel ${hudMode === 'compact' ? 'right-panel-drawer' : ''}`}
+      aria-label="Horology inspector, upgrades, and milestones"
+    >
       <div className="tab-row" role="tablist" aria-label="Foundry panels">
         <button
           type="button"
@@ -49,6 +128,7 @@ export function RightInspector() {
         >
           <Wrench size={14} aria-hidden="true" />
           <span>Upgrades</span>
+          {hasAffordableUpgrade && <span className="ready-dot" aria-hidden="true" />}
         </button>
         <button
           type="button"
@@ -59,9 +139,21 @@ export function RightInspector() {
         >
           <Award size={14} aria-hidden="true" />
           <span>
-            Goals ({completedCount}/{hud.milestones.length})
+            {completedCount}/{hud.milestones.length}
           </span>
         </button>
+
+        {hudMode === 'compact' && (
+          <button
+            type="button"
+            className="drawer-close-btn"
+            onClick={() => setRightDrawerOpen(false)}
+            aria-label="Close inspector drawer"
+            title="Close panel (Esc)"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <div className="right-scroll">
@@ -226,25 +318,27 @@ export function RightInspector() {
               </div>
             )}
 
-            <div className="tuning-card audio-mini">
-              <div className="slider-field">
-                <div className="slider-label-row">
-                  <label htmlFor="horology-volume">Mechanical Sound Volume</label>
-                  <span className="mono-val">{Math.round(volume * 100)}%</span>
+            {hudMode === 'full' && (
+              <div className="tuning-card audio-mini">
+                <div className="slider-field">
+                  <div className="slider-label-row">
+                    <label htmlFor="horology-volume">Mechanical Sound Volume</label>
+                    <span className="mono-val">{Math.round(volume * 100)}%</span>
+                  </div>
+                  <input
+                    id="horology-volume"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={volume}
+                    style={rangeStyle(volume, 0, 1)}
+                    aria-valuetext={`${Math.round(volume * 100)} percent`}
+                    onChange={(e) => setVolume(Number.parseFloat(e.target.value))}
+                  />
                 </div>
-                <input
-                  id="horology-volume"
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  style={rangeStyle(volume, 0, 1)}
-                  aria-valuetext={`${Math.round(volume * 100)} percent`}
-                  onChange={(e) => setVolume(Number.parseFloat(e.target.value))}
-                />
               </div>
-            </div>
+            )}
           </div>
         )}
 
