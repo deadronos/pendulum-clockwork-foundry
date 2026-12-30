@@ -28,8 +28,30 @@ import type {
 } from '../sim/types';
 
 const STORAGE_KEY = 'pendulum-clockwork-foundry-v1';
+const HUD_MODE_KEY = 'pendulum-clockwork-foundry-hud-mode-v1';
 
 export type RightTab = 'inspector' | 'upgrades' | 'contracts';
+export type HudMode = 'minimal' | 'compact' | 'full';
+
+function loadSavedHudMode(): HudMode {
+  if (typeof window === 'undefined') return 'compact';
+  try {
+    const raw = window.localStorage.getItem(HUD_MODE_KEY);
+    if (raw === 'minimal' || raw === 'compact' || raw === 'full') return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'compact';
+}
+
+function saveHudMode(mode: HudMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(HUD_MODE_KEY, mode);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export interface HudSnapshot {
   momentum: number;
@@ -158,6 +180,10 @@ export function saveFoundryState(): void {
 }
 
 interface FoundryUIStore {
+  hudMode: HudMode;
+  leftExpanded: boolean;
+  rightDrawerOpen: boolean;
+  scopeExpanded: boolean;
   cameraMode: CameraMode;
   activeTool: BuildTool;
   selectedNodeId: string | null;
@@ -173,6 +199,12 @@ interface FoundryUIStore {
   topologyVersion: number;
   hud: HudSnapshot;
 
+  setHudMode: (mode: HudMode) => void;
+  cycleHudMode: () => void;
+  setLeftExpanded: (open: boolean) => void;
+  setRightDrawerOpen: (open: boolean) => void;
+  openRightTab: (tab: RightTab) => void;
+  setScopeExpanded: (open: boolean) => void;
   setCameraMode: (mode: CameraMode) => void;
   setActiveTool: (tool: BuildTool) => void;
   selectNode: (id: string | null) => void;
@@ -205,6 +237,10 @@ let hudAccum = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useFoundryStore = create<FoundryUIStore>((set, get) => ({
+  hudMode: loadSavedHudMode(),
+  leftExpanded: false,
+  rightDrawerOpen: false,
+  scopeExpanded: false,
   cameraMode: 'orbit',
   activeTool: 'select',
   selectedNodeId: simState.nodes[1]?.id ?? null,
@@ -219,6 +255,36 @@ export const useFoundryStore = create<FoundryUIStore>((set, get) => ({
   topologyVersion: 1,
   hud: makeHudSnapshot(simState.nodes[1]?.id ?? null),
 
+  setHudMode: (mode) => {
+    saveHudMode(mode);
+    set({
+      hudMode: mode,
+      leftExpanded: false,
+      rightDrawerOpen: false,
+      scopeExpanded: false,
+    });
+  },
+  cycleHudMode: () => {
+    const order: HudMode[] = ['minimal', 'compact', 'full'];
+    const current = get().hudMode;
+    const next = order[(order.indexOf(current) + 1) % order.length] ?? 'compact';
+    get().setHudMode(next);
+    const label = next === 'minimal' ? 'Minimal' : next === 'compact' ? 'Compact' : 'Full';
+    get().showToast(`HUD Mode: ${label}`);
+  },
+  setLeftExpanded: (open) => set({ leftExpanded: open }),
+  setRightDrawerOpen: (open) => set({ rightDrawerOpen: open }),
+  openRightTab: (tab) =>
+    set((s) => {
+      if (s.hudMode === 'full') {
+        return { rightTab: tab };
+      }
+      if (s.rightDrawerOpen && s.rightTab === tab) {
+        return { rightDrawerOpen: false };
+      }
+      return { rightTab: tab, rightDrawerOpen: true };
+    }),
+  setScopeExpanded: (open) => set({ scopeExpanded: open }),
   setCameraMode: (mode) => set({ cameraMode: mode }),
   setActiveTool: (tool) =>
     set((s) => ({

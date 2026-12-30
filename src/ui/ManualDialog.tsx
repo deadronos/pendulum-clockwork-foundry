@@ -108,7 +108,8 @@ export function ManualDialog() {
           <p className="shortcut-row">
             <code>SPACE</code> Tap Resonance · <code>W</code> Wind Mainsprings ·{' '}
             <code>1 / 2 / 3</code> Camera Views · <code>B</code> Toggle Top Build View ·{' '}
-            <code>ESC</code> Select Tool
+            <code>H</code> Cycle HUD Mode (Minimal / Compact / Full) · <code>ESC</code> Close
+            Drawers / Select Tool
           </p>
         </section>
       </div>

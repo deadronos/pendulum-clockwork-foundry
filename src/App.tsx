@@ -10,6 +10,7 @@ import { TopBar } from './ui/TopBar';
 
 export function App() {
   const toast = useFoundryStore((s) => s.toast);
+  const hudMode = useFoundryStore((s) => s.hudMode);
 
   // Global keyboard shortcuts & first-interaction Web Audio unlock
   useEffect(() => {
@@ -45,7 +46,15 @@ export function App() {
         store.setCameraMode('build');
       } else if (e.key === '3') {
         store.setCameraMode('pendulum');
+      } else if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        store.cycleHudMode();
       } else if (e.key === 'Escape') {
+        if (store.rightDrawerOpen || store.leftExpanded || store.scopeExpanded) {
+          store.setRightDrawerOpen(false);
+          store.setLeftExpanded(false);
+          store.setScopeExpanded(false);
+        }
         store.setActiveTool('select');
       }
     };
@@ -61,7 +70,7 @@ export function App() {
     <main className="foundry-shell">
       <ClockworkCanvas />
 
-      <div className="hud-overlay">
+      <div className={`hud-overlay hud-mode-${hudMode}`} data-hud-mode={hudMode}>
         <TopBar />
         <LeftPalette />
         <div className="hud-center-slot">
